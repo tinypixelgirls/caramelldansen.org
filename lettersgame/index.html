@@ -69,6 +69,18 @@ window.keepFile = (path, text) => {
 	t.commit();
 };
 
+// The engine prepares every material once more with all kinds of lamps and fog in it, and nothing in this game has those.
+// That takes a browser a second or two for each, and Firefox does it again on every visit. So those are made without lamps.
+const LAMPS = ['LIGHTMAP', 'LIGHT_DIRECTIONAL', 'LIGHT_OMNI', 'LIGHT_SPOT', 'LIGHT_AREA', 'FOG'].map((kind) => `#define DISABLE_${kind}\n`);
+const gl = window.WebGL2RenderingContext?.prototype;
+if (gl) {
+	const shaderSource = gl.shaderSource;
+	gl.shaderSource = function (shader, text) {
+		const all = text.includes('#define BASE_PASS\n') && !LAMPS.some((lamp) => text.includes(lamp));
+		shaderSource.call(this, shader, all ? text.replace('#define BASE_PASS\n', `${LAMPS.join('')}#define BASE_PASS\n`) : text);
+	};
+}
+
 // The last moment to save.
 const leaving = () => { if (window.whenLeaving) window.whenLeaving(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) leaving(); });

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<!-- The page around the game. tools/web.ps1 fills in the words with a dollar sign.
+     Made with Godot Engine, https://godotengine.org/license -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>voxels letters game</title>
+<meta name="description" content="Dig, chop and fish for letters in a world of blocks, then type a word to make it.">
+<meta name="theme-color" content="#7fc4ec">
+<link rel="icon" type="image/png" href="letters/L.png">
+<style>
+@font-face { font-family: Game; src: url(font.ttf); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #7fc4ec; touch-action: none; }
+canvas { display: block; outline: none; }
+#cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+	background: linear-gradient(#5fb0e6, #cfeaf6); color: #ffe9b0; font: 26px/1.5 Game, monospace; text-align: center; transition: opacity .5s; }
+#cover.gone { opacity: 0; pointer-events: none; }
+#cover.away { display: none; }
+#tiles { display: flex; gap: 8px; }
+#tiles img { box-sizing: border-box; width: min(72px, 11vw); height: min(72px, 11vw); image-rendering: pixelated; border: 4px solid #ffe9b0; animation: hop 1.4s infinite ease-in-out; will-change: transform; }
+#cover.stuck #tiles { display: none; }
+@keyframes hop { 0%, 45%, 100% { transform: none; } 20% { transform: translateY(-26px); } }
+#bar { width: 496px; max-width: 80vw; height: 14px; background: #2b2622; border: 4px solid #2b2622; border-radius: 6px; visibility: hidden; }
+#bar i { display: block; width: 0; height: 100%; background: #b8f28c; border-radius: 3px; }
+#say { margin: 0 24px; padding: 6px 18px; background: #2b2622e0; border-radius: 8px; }
+#say a { color: #b8f28c; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This browser can't show the game.</canvas>
+<div id="cover">
+	<div id="tiles"></div>
+	<div id="bar"><i></i></div>
+	<p id="say">Getting the game</p>
+</div>
+<noscript>The game needs JavaScript.</noscript>
+<script>
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4255772,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const NAME = 'voxels letters game';
+const HOME = `/userfs/godot/app_userdata/${NAME}`;      // the game's folder. Its own database too, so other games on this site can't touch it
+const $ = (id) => document.getElementById(id);
+[...'LOADING'].forEach((c, i) => {
+	const img = Object.assign(new Image(), { src: `letters/${c}.png`, alt: c });
+	img.style.animationDelay = `${i * 0.09}s`;
+	$('tiles').append(img);
+});
+
+const say = (text) => { $('say').textContent = text; };
+const stop = (text) => { say(text); $('bar').style.visibility = 'hidden'; $('cover').className = 'stuck'; };
+
+// The game takes this away when there's land to stand on, and puts it back when it starts over.
+window.cover = (on) => {
+	const c = $('cover');
+	if (on) { c.className = ''; return; }
+	c.className = 'gone';
+	setTimeout(() => { if (c.className === 'gone') c.className = 'gone away'; }, 600);
+	$('canvas').focus();
+};
+
+// The engine copies the game's files to the browser's database between two pictures. A page that's closing
+// draws no more of those, so the world goes in directly, the same way the engine would write it.
+let base;
+const openBase = () => { const ask = indexedDB.open(HOME); ask.onsuccess = () => { base = ask.result; }; };
+window.keepFile = (path, text) => {
+	if (!base) return;
+	const t = base.transaction('FILE_DATA', 'readwrite');
+	t.objectStore('FILE_DATA').put({ timestamp: new Date(), mode: 0o100666, contents: new TextEncoder().encode(text) }, path);
+	t.commit();
+};
+
+// The last moment to save.
+const leaving = () => { if (window.whenLeaving) window.whenLeaving(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) leaving(); });
+addEventListener('pagehide', leaving);
+// While the game has the mouse only keys can close the tab, and that's mostly CTRL + W by mistake.
+addEventListener('beforeunload', (e) => { if (document.pointerLockElement) e.preventDefault(); });
+
+// Land is made on threads, and a browser only gives them to pages that come with two extra headers.
+// GitHub Pages can't send those, so threads.js adds them on the way in. It works from the second time the page loads.
+async function withThreads() {
+	if (window.crossOriginIsolated && window.SharedArrayBuffer) { sessionStorage.removeItem('again'); return true; }
+	if (!navigator.serviceWorker || sessionStorage.getItem('again')) return false;
+	try {
+		await navigator.serviceWorker.register('threads.js');
+		await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(no, 5000))]);
+		sessionStorage.setItem('again', 'yes');
+		location.reload();
+		return new Promise(() => {});
+	} catch { return false; }
+}
+
+// Two tabs at once would write over each other's worlds.
+const onlyTab = () => new Promise((go) => {
+	if (!navigator.locks) { go(); return; }
+	const slow = setTimeout(() => say("It's already open in another tab. It starts here when you close that one."), 500);
+	navigator.locks.request(NAME, () => { clearTimeout(slow); say('Getting the game'); go(); return new Promise(() => {}); });
+});
+
+const script = (src) => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src, onload: ok, onerror: () => no(new Error(`${src} is missing.`)) })));
+
+async function start() {
+	if (!matchMedia('(any-pointer: fine)').matches && location.hash !== '#anyway') {
+		stop('This game needs a keyboard and a mouse, so open it on a computer. ');
+		$('say').append(Object.assign(document.createElement('a'), { href: '#anyway', textContent: 'Start anyway', onclick: () => setTimeout(() => location.reload()) }));
+		return;
+	}
+	const threads = await withThreads();
+	await onlyTab();
+	const files = threads ? 'index' : 'one/index';       // the second one is slower, but it runs everywhere
+	await script(`${files}.js`);
+	const missing = Engine.getMissingFeatures({ threads });
+	if (missing.length) { stop(`This browser can't run the game: ${missing.join(' ')}`); return; }
+	const engine = new Engine({ ...CONFIG, executable: files, mainPack: 'index.pck',
+		persistentPaths: [HOME],
+		onExit: () => { window.cover(true); stop('The game stopped. Your world is saved, so reload the page.'); } });
+	await engine.startGame({ onProgress: (now, all) => {
+		if (!all) return;
+		$('bar').style.visibility = 'visible';
+		$('bar').firstChild.style.width = `${100 * now / all}%`;
+		if (now >= all) { $('bar').style.visibility = 'hidden'; say('Growing your world'); }
+	} });
+	say('Growing your world');
+	openBase();
+	if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.();      // Firefox would ask, the others decide by themselves
+}
+start().catch((e) => { console.error(e); stop(`It couldn't start: ${e?.message ?? e}`); });
+</script>
+</body>
+</html>
+

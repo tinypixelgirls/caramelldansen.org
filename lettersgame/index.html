@@ -36,7 +36,7 @@ canvas { display: block; outline: none; }
 </div>
 <noscript>The game needs JavaScript.</noscript>
 <script>
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4255772,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4309824,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const NAME = 'voxels letters game';
 const HOME = `/userfs/godot/app_userdata/${NAME}`;      // the game's folder. Its own database too, so other games on this site can't touch it
 const $ = (id) => document.getElementById(id);
@@ -67,6 +67,13 @@ window.keepFile = (path, text) => {
 	const t = base.transaction('FILE_DATA', 'readwrite');
 	t.objectStore('FILE_DATA').put({ timestamp: new Date(), mode: 0o100666, contents: new TextEncoder().encode(text) }, path);
 	t.commit();
+};
+
+// A word somebody suggests, and nothing else, goes to the form that data/suggest.json names. A page with threads
+// may not read the answer of another site, so after an error it only knows whether there's a connection at all.
+window.sendWord = (address, field, word, done) => {
+	fetch(address, { method: 'POST', mode: 'no-cors', credentials: 'omit', referrerPolicy: 'no-referrer', body: new URLSearchParams({ [field]: word }) })
+		.then(() => done(true), () => done(navigator.onLine));
 };
 
 // The engine prepares every material once more with all kinds of lamps and fog in it, and nothing in this game has those.

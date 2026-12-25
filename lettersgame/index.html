@@ -5,8 +5,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>voxels letters game</title>
+<title>Letterworld</title>
 <meta name="description" content="Dig, chop and fish for letters in a world of blocks, then type a word to make it.">
+<!-- What the link looks like when somebody sends it to a friend. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Letterworld">
+<meta property="og:description" content="Dig up letters, type a word, and there it is. Every word is a world.">
+<meta property="og:image" content="https://caramelldansen.org/lettersgame/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#7fc4ec">
 <link rel="icon" type="image/png" href="letters/L.png">
 <style>
@@ -24,19 +30,37 @@ canvas { display: block; outline: none; }
 #bar { width: 496px; max-width: 80vw; height: 14px; background: #2b2622; border: 4px solid #2b2622; border-radius: 6px; visibility: hidden; }
 #bar i { display: block; width: 0; height: 100%; background: #b8f28c; border-radius: 3px; }
 #say { margin: 0 24px; padding: 6px 18px; background: #2b2622e0; border-radius: 8px; }
-#say a { color: #b8f28c; }
+#say a, #again { color: #b8f28c; }
+#again { display: none; font: inherit; padding: 6px 18px; background: #2b2622e0; border: 4px solid #b8f28c; border-radius: 8px; cursor: pointer; }
+#cover.stuck #again { display: block; }
+#cover.stuck #word { display: none; }
+#look { display: none; width: min(560px, 88vw); border: 4px solid #ffe9b0; border-radius: 8px; image-rendering: auto; }
+#cover.phone #look { display: block; }
+#cover.phone { gap: 18px; }
+#word { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 64px; margin: 0 24px; }
+#word:empty { visibility: hidden; }
+#word img, #word span { box-sizing: border-box; width: 56px; height: 56px; }
+#word span { width: 20px; }
+#word img { image-rendering: pixelated; border: 4px solid #ffe9b0; animation: drop .35s cubic-bezier(.3, 1.6, .5, 1); }
+#word.done img { animation: hop 1.4s infinite ease-in-out; }
+@keyframes drop { 0% { transform: translateY(-70px) scale(1.2); opacity: 0; } }
+@media (max-height: 420px) { #tiles { display: none; } #cover { gap: 14px; font-size: 13px; } }
+@media (prefers-reduced-motion: reduce) { #tiles img, #word img { animation: none !important; } }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0">This browser can't show the game.</canvas>
 <div id="cover">
+	<img id="look" alt="">
 	<div id="tiles"></div>
 	<div id="bar"><i></i></div>
 	<p id="say">Getting the game</p>
+	<div id="word"></div>
+	<button id="again" onclick="location.reload()">START AGAIN</button>
 </div>
 <noscript>The game needs JavaScript.</noscript>
 <script>
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4317772,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4369728,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const NAME = 'voxels letters game';
 const HOME = `/userfs/godot/app_userdata/${NAME}`;      // the game's folder. Its own database too, so other games on this site can't touch it
 const $ = (id) => document.getElementById(id);
@@ -48,26 +72,138 @@ const $ = (id) => document.getElementById(id);
 
 const say = (text) => { $('say').textContent = text; };
 const stop = (text) => { say(text); $('bar').style.visibility = 'hidden'; $('cover').className = 'stuck'; };
+let running = false;
+// The game is gone and won't come back by itself. It saved a moment ago.
+const broke = (text) => { if (!running) return; running = false; document.exitPointerLock?.(); stop(text); };
+
+// A word typed while the game loads. A new world grows from it, main.gd asks for it. Whoever has a world already
+// can still play with the letters. Every one has its note, like in the game.
+const typing = { text: '', last: 0, open: false, done: false };
+const TUNE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+let ear;
+function note(c) {
+	try {
+		ear ??= new AudioContext();
+		const o = ear.createOscillator(), v = ear.createGain(), t = ear.currentTime;
+		o.type = 'triangle'; o.frequency.value = 262 * 2 ** (TUNE[(c.charCodeAt(0) - 65) % TUNE.length] / 12);
+		v.gain.setValueAtTime(0.12, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+		o.connect(v).connect(ear.destination); o.start(t); o.stop(t + 0.4);
+	} catch { /* a browser without sound */ }
+}
+addEventListener('keydown', (e) => {
+	if (!typing.open || typing.done || e.ctrlKey || e.metaKey || e.altKey) return;
+	const c = e.key.toUpperCase();
+	if (e.key === 'Enter') { typing.done = typing.text.trim() !== ''; $('word').className = typing.done ? 'done' : ''; }
+	else if (e.key === 'Backspace') { typing.text = typing.text.slice(0, -1); $('word').lastChild?.remove(); }
+	else if (typing.text.length < 16 && /^[A-Z]$/.test(c)) {
+		typing.text += c; note(c);
+		$('word').append(Object.assign(new Image(), { src: `letters/${c}.png`, alt: c }));
+	} else if (e.key === ' ' && typing.text.length < 16 && /[A-Z]$/.test(typing.text)) { typing.text += ' '; $('word').append(document.createElement('span')); }
+	else return;
+	typing.last = Date.now();
+	e.preventDefault(); e.stopImmediatePropagation();
+}, true);
+window.firstWord = () => typing.text.trim();
+// In the middle of a word? Then the world waits until you're done, or stop for a moment.
+const finishedTyping = async () => {
+	if (typing.text && !typing.done) say('ENTER, and your world grows from it');
+	while (typing.text && !typing.done && Date.now() - typing.last < 4000) await new Promise((r) => setTimeout(r, 100));
+	typing.done = true; typing.open = false;
+	if (typing.text) $('word').className = 'done';
+	ear?.close(); ear = null;
+};
 
 // The game takes this away when there's land to stand on, and puts it back when it starts over.
 window.cover = (on) => {
 	const c = $('cover');
 	if (on) { c.className = ''; return; }
 	c.className = 'gone';
-	setTimeout(() => { if (c.className === 'gone') c.className = 'gone away'; }, 600);
+	setTimeout(() => { if (c.className === 'gone') { c.className = 'gone away'; $('word').textContent = ''; } }, 600);
 	$('canvas').focus();
 };
 
 // The engine copies the game's files to the browser's database between two pictures. A page that's closing
 // draws no more of those, so the world goes in directly, the same way the engine would write it.
-let base;
-const openBase = () => { const ask = indexedDB.open(HOME); ask.onsuccess = () => { base = ask.result; }; };
-window.keepFile = (path, text) => {
-	if (!base) return;
-	const t = base.transaction('FILE_DATA', 'readwrite');
-	t.objectStore('FILE_DATA').put({ timestamp: new Date(), mode: 0o100666, contents: new TextEncoder().encode(text) }, path);
-	t.commit();
+// When that doesn't work the game hears why, because somebody who thinks their world is saved loses it.
+let base, late, told = 0;
+const lost = (why) => { if (Date.now() - told < 60000 || !window.whenLost) return; told = Date.now(); window.whenLost(why); };
+const openBase = () => {
+	try {
+		const ask = indexedDB.open(HOME);
+		ask.onsuccess = () => {
+			base = ask.result;
+			base.onclose = () => { base = null; openBase(); };      // the browser threw it out, for example to make room
+			base.onversionchange = () => { base.close(); base = null; };
+			if (late) window.keepFile(...late);
+		};
+		ask.onerror = () => lost('never');
+	} catch { lost('never'); }
 };
+window.keepFile = (path, text) => {
+	late = base ? null : [path, text];
+	if (!base) { setTimeout(() => { if (late) lost('never'); }, 5000); return; }
+	try {
+		const t = base.transaction('FILE_DATA', 'readwrite');
+		t.onabort = () => lost(t.error?.name === 'QuotaExceededError' ? 'full' : 'never');
+		t.objectStore('FILE_DATA').put({ timestamp: new Date(), mode: 0o100666, contents: new TextEncoder().encode(text) }, path);
+		t.commit();
+	} catch { lost('never'); }
+};
+
+// Is there a world in this browser already?
+async function known() {
+	try {
+		if (indexedDB.databases && !(await indexedDB.databases()).some((d) => d.name === HOME)) return false;
+		const files = await new Promise((ok) => {
+			setTimeout(ok, 1500, []);      // some private windows never answer
+			const ask = indexedDB.open(HOME);
+			ask.onupgradeneeded = () => ask.transaction.abort();      // there was none, and it isn't ours to make
+			ask.onerror = () => ok([]);
+			ask.onsuccess = () => {
+				const db = ask.result, done = (list) => { db.close(); ok(list); };
+				if (!db.objectStoreNames.contains('FILE_DATA')) { done([]); return; }
+				const all = db.transaction('FILE_DATA').objectStore('FILE_DATA').getAllKeys();
+				all.onsuccess = () => done(all.result); all.onerror = () => done([]);
+			};
+		});
+		return files.some((f) => /\/saves\/world[^/]*\.json/.test(f));
+	} catch { return false; }
+}
+
+// A world that somebody kept as a file.
+window.openFile = (done) => {
+	const pick = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
+	pick.onchange = async () => { const f = pick.files[0]; if (f) done(f.size < 2e8 ? await f.text() : ''); };
+	pick.click();
+};
+
+// Which graphics card this is, so that weak ones start with simpler pictures.
+let card;
+window.graphicsCard = () => {
+	if (card !== undefined) return card;
+	try {
+		const g = document.createElement('canvas').getContext('webgl2'), real = g.getExtension('WEBGL_debug_renderer_info');
+		card = String(g.getParameter(real ? real.UNMASKED_RENDERER_WEBGL : g.RENDERER) ?? '');
+		g.getExtension('WEBGL_lose_context')?.loseContext();
+	} catch { card = ''; }
+	return card;
+};
+
+// The game itself only ever hears of two.
+window.cores = () => navigator.hardwareConcurrency || 0;
+
+// What's printed on the keys. Only some browsers tell.
+let printed = '';
+window.keyNames = () => printed;
+navigator.keyboard?.getLayoutMap?.().then((map) => { printed = JSON.stringify(Object.fromEntries(map)); }, () => {});
+
+// Nobody wants to hear a tab they aren't looking at.
+let sound;
+for (const name of ['AudioContext', 'webkitAudioContext']) {
+	const Real = window[name];
+	if (Real) window[name] = class extends Real { constructor(...a) { super(...a); if (running) sound = this; } };
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) sound?.suspend(); else sound?.resume(); });
 
 // A word somebody suggests, and nothing else, goes to the form that data/suggest.json names. A page with threads
 // may not read the answer of another site, so after an error it only knows whether there's a connection at all.
@@ -95,6 +231,25 @@ addEventListener('pagehide', leaving);
 // While the game has the mouse only keys can close the tab, and that's mostly CTRL + W by mistake.
 addEventListener('beforeunload', (e) => { if (document.pointerLockElement) e.preventDefault(); });
 
+// A mouse wheel turns in steps, two fingers on a touchpad send a hundred tiny ones, and what you hold would spin
+// around like mad. Only while you play: in a book tiny steps are nice.
+let turned = 0;
+$('canvas').addEventListener('wheel', (e) => {
+	if (e.isWhole || !document.pointerLockElement) return;
+	e.preventDefault(); e.stopImmediatePropagation();
+	const by = e.deltaY * [1, 34, 400][e.deltaMode];
+	turned = turned * by > 0 ? turned + by : by;
+	if (Math.abs(turned) < 60) return;
+	const whole = new WheelEvent('wheel', { deltaY: Math.sign(turned) * 100, bubbles: true, cancelable: true });
+	whole.isWhole = true; turned = 0;
+	$('canvas').dispatchEvent(whole);
+}, { capture: true, passive: false });
+
+// The two ways a game on a page dies. Without this there'd just be a picture that never moves again.
+// The engine would only put up an alert that says so.
+$('canvas').addEventListener('webglcontextlost', (e) => { e.stopImmediatePropagation(); leaving(); broke('Your graphics card stopped the game for a moment. Your world is saved.'); });
+addEventListener('error', (e) => { if (e.error instanceof WebAssembly.RuntimeError || /memory access|unreachable|Aborted\(/.test(e.message)) broke('Something broke, sorry! Your world was saved a moment ago.'); });
+
 // Land is made on threads, and a browser only gives them to pages that come with two extra headers.
 // GitHub Pages can't send those, so threads.js adds them on the way in. It works from the second time the page loads.
 async function withThreads() {
@@ -118,28 +273,53 @@ const onlyTab = () => new Promise((go) => {
 
 const script = (src) => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src, onload: ok, onerror: () => no(new Error(`${src} is missing.`)) })));
 
+// For a phone or a tablet.
+function needsKeys() {
+	stop('You type words to make things here, so it needs a keyboard and a mouse. Open it on a computer! ');
+	$('cover').classList.add('phone');
+	$('look').onerror = () => $('look').remove();
+	$('look').src = 'card.jpg';
+	$('say').append(Object.assign(document.createElement('a'), { href: '#anyway', textContent: 'Start anyway', onclick: () => setTimeout(() => location.reload()) }));
+	const b = $('again');
+	b.textContent = navigator.share ? 'SEND THE LINK' : 'COPY THE LINK';
+	b.onclick = async () => {
+		const url = location.origin + location.pathname;
+		try { if (navigator.share) await navigator.share({ title: document.title, url }); else { await navigator.clipboard.writeText(url); b.textContent = 'COPIED!'; } } catch { /* changed their mind */ }
+	};
+}
+
 async function start() {
-	if (!matchMedia('(any-pointer: fine)').matches && location.hash !== '#anyway') {
-		stop('This game needs a keyboard and a mouse, so open it on a computer. ');
-		$('say').append(Object.assign(document.createElement('a'), { href: '#anyway', textContent: 'Start anyway', onclick: () => setTimeout(() => location.reload()) }));
-		return;
-	}
+	if (!matchMedia('(any-pointer: fine)').matches && location.hash !== '#anyway') { needsKeys(); return; }
 	const threads = await withThreads();
 	await onlyTab();
+	const back = await known();
+	typing.open = true;
+	const wait = back ? 'Welcome back! Getting your world' : 'Type a word while it loads. Your world grows from it!';
+	say(wait);
 	const files = threads ? 'index' : 'one/index';       // the second one is slower, but it runs everywhere
 	await script(`${files}.js`);
 	const missing = Engine.getMissingFeatures({ threads });
-	if (missing.length) { stop(`This browser can't run the game: ${missing.join(' ')}`); return; }
-	const engine = new Engine({ ...CONFIG, executable: files, mainPack: 'index.pck',
+	if (missing.length) {
+		console.warn(missing.join(' '));
+		stop(missing.some((m) => /WebGL/i.test(m)) ? "This browser can't draw 3D pictures right now. Try another one, or turn on graphics acceleration in its settings." : 'This browser is too old for the game. Try a new Chrome, Edge or Firefox.');
+		return;
+	}
+	const engine = new Engine({ ...CONFIG, args: ['--main-pack', 'index.pck', ...CONFIG.args], executable: files, mainPack: 'index.pck',
 		persistentPaths: [HOME],
-		onExit: () => { window.cover(true); stop('The game stopped. Your world is saved, so reload the page.'); } });
-	await engine.startGame({ onProgress: (now, all) => {
-		if (!all) return;
-		$('bar').style.visibility = 'visible';
-		$('bar').firstChild.style.width = `${100 * now / all}%`;
-		if (now >= all) { $('bar').style.visibility = 'hidden'; say('Growing your world'); }
-	} });
+		onProgress: (now, all) => {
+			if (!all || typing.done) return;
+			$('bar').style.visibility = 'visible';
+			$('bar').firstChild.style.width = `${100 * now / all}%`;
+		},
+		onExit: () => { window.cover(true); stop('The game stopped. Your world is saved.'); } });
+	await Promise.all([engine.init(files), engine.preloadFile('index.pck', 'index.pck')]);
+	if (!back) await finishedTyping();
+	typing.open = false;
+	window.graphicsCard();
+	$('bar').style.visibility = 'hidden';
 	say('Growing your world');
+	running = true;
+	await engine.start();
 	openBase();
 	if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.();      // Firefox would ask, the others decide by themselves
 }

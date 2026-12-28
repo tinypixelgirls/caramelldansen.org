@@ -23,12 +23,12 @@ canvas { display: block; outline: none; }
 	background: linear-gradient(#5fb0e6, #cfeaf6); color: #ffe9b0; font: 26px/1.5 Game, monospace; text-align: center; transition: opacity .5s; }
 #cover.gone { opacity: 0; pointer-events: none; }
 #cover.away { display: none; }
-#tiles { display: flex; gap: 8px; }
-#tiles img { box-sizing: border-box; width: min(72px, 11vw); height: min(72px, 11vw); image-rendering: pixelated; border: 4px solid #ffe9b0; animation: hop 1.4s infinite ease-in-out; will-change: transform; }
+#tiles { display: flex; gap: 6px; }
+#tiles img { box-sizing: border-box; width: min(56px, 7vw); height: min(56px, 7vw); image-rendering: pixelated; border: 4px solid #ffe9b0; animation: hop 1.4s infinite ease-in-out; will-change: transform; }
 #cover.stuck #tiles { display: none; }
 @keyframes hop { 0%, 45%, 100% { transform: none; } 20% { transform: translateY(-26px); } }
-#bar { width: 496px; max-width: 80vw; height: 14px; background: #2b2622; border: 4px solid #2b2622; border-radius: 6px; visibility: hidden; }
-#bar i { display: block; width: 0; height: 100%; background: #b8f28c; border-radius: 3px; }
+#bar { width: 496px; max-width: 80vw; height: 14px; background: #2b2622; border: 4px solid #2b2622; border-radius: 6px; visibility: hidden; overflow: hidden; }
+#bar i { display: block; height: 100%; background: #b8f28c; transform: scaleX(0); transform-origin: left; will-change: transform; }
 #say { margin: 0 24px; padding: 6px 18px; background: #2b2622e0; border-radius: 8px; }
 #say a, #again { color: #b8f28c; }
 #again { display: none; font: inherit; padding: 6px 18px; background: #2b2622e0; border: 4px solid #b8f28c; border-radius: 8px; cursor: pointer; }
@@ -37,6 +37,16 @@ canvas { display: block; outline: none; }
 #look { display: none; width: min(560px, 88vw); border: 4px solid #ffe9b0; border-radius: 8px; image-rendering: auto; }
 #cover.phone #look { display: block; }
 #cover.phone { gap: 18px; }
+/* What it says while the game is so busy growing a world that no script on the page can do anything. The browser turns these on its own. */
+#tips { position: relative; align-self: stretch; height: 52px; }
+#tips p { position: absolute; inset: 0; margin: 0; opacity: 0; will-change: opacity; }
+#tips span { display: inline-block; padding: 6px 18px; background: #2b2622e0; border-radius: 8px; }
+#cover.new #tips p { animation: turn 21s infinite linear; }
+#cover.new #tips p:nth-child(1) { animation-delay: 6s; }
+#cover.new #tips p:nth-child(2) { animation-delay: 13s; }
+#cover.new #tips p:nth-child(3) { animation-delay: 20s; }
+@keyframes turn { 0%, 33.4%, 100% { opacity: 0; } 2%, 31% { opacity: 1; } }
+#cover.stuck #tips { display: none; }
 #word { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 64px; margin: 0 24px; }
 #word:empty { visibility: hidden; }
 #word img, #word span { box-sizing: border-box; width: 56px; height: 56px; }
@@ -56,23 +66,57 @@ canvas { display: block; outline: none; }
 	<div id="bar"><i></i></div>
 	<p id="say">Getting the game</p>
 	<div id="word"></div>
+	<!-- For somebody new, after a few seconds of waiting. -->
+	<div id="tips"><p><span>The first time takes longer, then it's quick</span></p><p><span>Hit rocks and trees, letters fall out</span></p><p><span>ENTER, type a word, ENTER. There it is!</span></p></div>
 	<button id="again" onclick="location.reload()">START AGAIN</button>
 </div>
 <noscript>The game needs JavaScript.</noscript>
+<script src="programs.js"></script>
 <script>
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":8583260,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":9376364,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const NAME = 'voxels letters game';
+// This page only plays with the files it was made with, tools/web.ps1 writes them here: what the two engines really are called, and what the
+// others add up to. So nobody ever gets a mix of an old version and a new one, whatever a browser or a server still remembers.
+const ENGINES = { 'index.wasm': 'engine-53cc6f96bfb2.wasm', 'one/index.wasm': 'one/engine-17925d15afc8.wasm' };
+const SUMS = { 'index.pck': 'sha256-tGi8nqdnUJ53ozGEBSQRdE4IDktpFB9Yumb4H1l99ec=', 'index.js': 'sha256-fQBB0H3ZfaCpFNz+WIkXe773YMekJPFy8H2O9zyt9U4=', 'one/index.js': 'sha256-GnnOGTZVKFHA0dNWrmyowiGWsPEh07+g0jlGKW5H1Mk=' };
 const HOME = `/userfs/godot/app_userdata/${NAME}`;      // the game's folder. Its own database too, so other games on this site can't touch it
 const $ = (id) => document.getElementById(id);
-[...'LOADING'].forEach((c, i) => {
+// What everybody sees first is the name of the game. That it's loading is what the bar says.
+[...document.title.toUpperCase()].forEach((c, i) => {
 	const img = Object.assign(new Image(), { src: `letters/${c}.png`, alt: c });
-	img.style.animationDelay = `${i * 0.09}s`;
+	img.style.animationDelay = `${i * 0.07}s`;
 	$('tiles').append(img);
 });
 
 const say = (text) => { $('say').textContent = text; };
 const stop = (text) => { say(text); $('bar').style.visibility = 'hidden'; $('cover').className = 'stuck'; };
 let running = false;
+// One bar for all of the way. The browser moves it by itself, so it goes on while the game is so busy growing
+// a world that nothing else on the page can.
+const fill = (part, seconds) => {
+	if ($('cover').className === 'stuck') return;
+	const inside = $('bar').firstChild;
+	for (const a of inside.getAnimations()) { try { a.commitStyles(); a.cancel(); } catch { /* it wasn't drawn */ } }
+	$('bar').style.visibility = 'visible';
+	inside.style.transition = `transform ${seconds}s cubic-bezier(.2, .6, .4, 1)`;
+	inside.style.transform = `scaleX(${part})`;
+};
+// It should be nearly full after so many seconds. When it takes longer it gets slower and slower, but it never stands still.
+const grow = (seconds) => {
+	const inside = $('bar').firstChild, from = getComputedStyle(inside).transform;
+	inside.animate([{ transform: from === 'none' ? 'scaleX(0)' : from }, { transform: 'scaleX(.92)', offset: .15 }, { transform: 'scaleX(.97)', offset: .4 }, { transform: 'scaleX(1)' }], { duration: seconds / .15 * 1000, fill: 'forwards' });
+};
+// How long it takes to grow a world is what the bar goes by the next time. The very first start takes longer: the browser has to
+// get to know the engine, and it remembers most of that. A new version of the game is as quick as the old one, only another engine isn't.
+const kept = (key, value) => { try { if (value === undefined) return localStorage.getItem(key) ?? ''; localStorage.setItem(key, value); } catch { /* a private window */ } return ''; };
+// The same for as long as this tab is open. Where that's forbidden the answer is always yes, so nothing is tried again and again.
+const tab = (key, value) => { try { if (value === undefined) return sessionStorage.getItem(key); sessionStorage.setItem(key, value); } catch { return 'yes'; } return ''; };
+const VERSION = Object.values(ENGINES).join();
+const isNew = kept('version') !== VERSION;
+const LONGER = isNew ? 1.2 : 1;
+let since = 0;                     // when it began to grow
+const grows = () => Math.min(90, Math.max(3, +kept('grows') || 12)) * LONGER;
+const grown = () => { if (since) { kept('grows', ((Date.now() - since) / 1000 / LONGER).toFixed(1)); kept('version', VERSION); } since = 0; };
 // The game is gone and won't come back by itself. It saved a moment ago.
 const broke = (text) => { if (!running) return; running = false; document.exitPointerLock?.(); stop(text); };
 
@@ -116,7 +160,9 @@ const finishedTyping = async () => {
 // The game takes this away when there's land to stand on, and puts it back when it starts over.
 window.cover = (on) => {
 	const c = $('cover');
-	if (on) { c.className = ''; return; }
+	if (on) { c.className = ''; fill(0, 0); setTimeout(() => fill(.97, 6), 30); return; }      // another world
+	grown(); fill(1, .2);
+	window.programs?.walks?.();
 	c.className = 'gone';
 	setTimeout(() => { if (c.className === 'gone') { c.className = 'gone away'; $('word').textContent = ''; } }, 600);
 	$('canvas').focus();
@@ -212,24 +258,12 @@ window.sendWord = (address, field, word, done) => {
 		.then(() => done(true), () => done(navigator.onLine));
 };
 
-// The engine prepares every material once more with all kinds of lamps and fog in it, and nothing in this game has those.
-// That takes a browser a second or two for each, and Firefox does it again on every visit. So those are made without lamps.
-const LAMPS = ['LIGHTMAP', 'LIGHT_DIRECTIONAL', 'LIGHT_OMNI', 'LIGHT_SPOT', 'LIGHT_AREA', 'FOG'].map((kind) => `#define DISABLE_${kind}\n`);
-const gl = window.WebGL2RenderingContext?.prototype;
-if (gl) {
-	const shaderSource = gl.shaderSource;
-	gl.shaderSource = function (shader, text) {
-		const all = text.includes('#define BASE_PASS\n') && !LAMPS.some((lamp) => text.includes(lamp));
-		shaderSource.call(this, shader, all ? text.replace('#define BASE_PASS\n', `${LAMPS.join('')}#define BASE_PASS\n`) : text);
-	};
-}
-
 // The last moment to save.
 const leaving = () => { if (window.whenLeaving) window.whenLeaving(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) leaving(); });
 addEventListener('pagehide', leaving);
 // While the game has the mouse only keys can close the tab, and that's mostly CTRL + W by mistake.
-addEventListener('beforeunload', (e) => { if (document.pointerLockElement) e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (document.pointerLockElement) { e.preventDefault(); e.returnValue = true; } });
 
 // A mouse wheel turns in steps, two fingers on a touchpad send a hundred tiny ones, and what you hold would spin
 // around like mad. Only while you play: in a book tiny steps are nice.
@@ -252,26 +286,86 @@ addEventListener('error', (e) => { if (e.error instanceof WebAssembly.RuntimeErr
 
 // Land is made on threads, and a browser only gives them to pages that come with two extra headers.
 // GitHub Pages can't send those, so threads.js adds them on the way in. It works from the second time the page loads.
+// A browser that doesn't get anywhere with it plays with one thread, which is slower but better than waiting forever.
+const wait = (seconds) => new Promise((go) => setTimeout(go, seconds * 1000, 'nothing'));
 async function withThreads() {
-	if (window.crossOriginIsolated && window.SharedArrayBuffer) { sessionStorage.removeItem('again'); return true; }
-	if (!navigator.serviceWorker || sessionStorage.getItem('again')) return false;
+	if (window.crossOriginIsolated && window.SharedArrayBuffer) { tab('again', ''); return true; }
+	if (!navigator.serviceWorker || tab('again')) return false;
 	try {
-		await navigator.serviceWorker.register('threads.js');
-		await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(no, 5000))]);
-		sessionStorage.setItem('again', 'yes');
+		const ready = navigator.serviceWorker.register('threads.js').then(() => navigator.serviceWorker.ready);
+		if (await Promise.race([ready, wait(6)]) === 'nothing') return false;
+		tab('again', 'yes');
 		location.reload();
-		return new Promise(() => {});
-	} catch { return false; }
+		await wait(15);
+	} catch { /* it isn't allowed here */ }
+	return false;
 }
 
 // Two tabs at once would write over each other's worlds.
 const onlyTab = () => new Promise((go) => {
 	if (!navigator.locks) { go(); return; }
 	const slow = setTimeout(() => say("It's already open in another tab. It starts here when you close that one."), 500);
-	navigator.locks.request(NAME, () => { clearTimeout(slow); say('Getting the game'); go(); return new Promise(() => {}); });
+	const free = () => { clearTimeout(slow); say('Getting the game'); go(); return new Promise(() => {}); };
+	navigator.locks.request(NAME, free).catch(free);      // a browser that may not keep anything has no locks either
 });
 
-const script = (src) => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src, onload: ok, onerror: () => no(new Error(`${src} is missing.`)) })));
+const summed = (file) => SUMS[file]?.startsWith('sha256') ? SUMS[file] : '';
+// The file, and a mark of what's in it. The site doesn't mind that, but whoever still has an old file with this name, a browser or
+// somebody on the way to it, takes it for another one. So a new page gets new files right away.
+const marked = (file) => summed(file) ? `${file}?${summed(file).slice(7, 19).replace(/\W/g, '')}` : file;
+const script = (file) => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: marked(file), integrity: summed(file), onload: ok, onerror: () => no(new Error(`${file} is missing.`)) })));
+
+// Something doesn't belong to this page, because a new version came a moment ago. A reload gets the page that fits it, but
+// takes everything else that's still good for some minutes from the browser, so the old scripts have to go first.
+// When not even that works it's the connection, and a reload would only end on the browser's own page about that.
+const newer = async () => {
+	await Promise.all(Object.keys(SUMS).filter((f) => f.endsWith('.js')).map((f) => fetch(marked(f), { cache: 'reload' })));
+	if (tab('newer')) throw new Error('a new version is on its way. Try again in a minute.');
+	tab('newer', 'yes');
+	location.reload();
+	return new Promise(() => {});
+};
+let fits = true;      // whether the game does
+async function check(got) {
+	if (!summed('index.pck') || !window.crypto?.subtle) return true;
+	const sum = await crypto.subtle.digest('SHA-256', await got.arrayBuffer());
+	return `sha256-${btoa(String.fromCharCode(...new Uint8Array(sum)))}` === summed('index.pck');
+}
+
+// Making the engine ready takes a browser seconds, and it remembers that for the next visit, but only for a file that came straight from the
+// site. The engine hands on a copy, because it counts what's here already. So it gets a copy to count, and the browser gets the real one.
+// The file has a print of what's in it as its name, so after an update nobody plays with an old one: the page asks for another name then.
+function remembers() {
+	const get = window.fetch, make = WebAssembly.instantiateStreaming;
+	let real, again;
+	window.fetch = (what, ...more) => {
+		if (what === 'index.pck') return get(marked(what), { cache: 'no-cache' }).then((got) => { if (got.ok) fits = check(got.clone()).catch(() => false); return got; });
+		const name = ENGINES[what];
+		if (!name) return get(what, ...more);
+		const named = name[0] !== '$', file = named ? name : what;
+		again = async () => {
+			const got = await get(file, { cache: 'reload' });
+			if (!got.ok) throw new Error('a part of the game is missing. Maybe a new version is on its way, try again in a minute.');
+			return got;
+		};
+		real = get(file, { cache: named ? 'force-cache' : 'no-cache' }).then((got) => got.ok ? got : again());
+		return real.then((got) => got.clone());
+	};
+	// Maybe what the browser kept is broken. So there's a second try that takes nothing from it.
+	if (make) WebAssembly.instantiateStreaming = async (copy, ...more) => {
+		try { return await make.call(WebAssembly, real, ...more); } catch (e) { console.warn(e); }
+		return WebAssembly.instantiate(await (await again()).arrayBuffer(), ...more);
+	};
+}
+// What went wrong, in words that help.
+const because = (e) => {
+	const why = String(e?.message ?? e);
+	if (/allocate|out of memory/i.test(why)) return "There isn't enough free memory for the game. Close other tabs and programs, and try again.";
+	if (/network|failed to fetch|load failed/i.test(why)) return 'The connection broke off on the way. Try again!';
+	return `It couldn't start: ${why}`;
+};
+// The engine tells nobody when it can't get ready, and the bar would go on forever. What somebody put into their browser fails here too.
+addEventListener('unhandledrejection', (e) => { if (!running && $('cover').className !== 'stuck' && !/extension:/.test(e.reason?.stack)) stop(because(e.reason)); });
 
 // For a phone or a tablet.
 function needsKeys() {
@@ -292,38 +386,42 @@ async function start() {
 	if (!matchMedia('(any-pointer: fine)').matches && location.hash !== '#anyway') { needsKeys(); return; }
 	const threads = await withThreads();
 	await onlyTab();
-	const back = await known();
+	window.programs?.begin?.($('canvas'), window.graphicsCard()).catch(console.warn);
+	const back = await Promise.race([known(), wait(3)]) === true;
 	typing.open = true;
-	const wait = back ? 'Welcome back! Getting your world' : 'Type a word while it loads. Your world grows from it!';
-	say(wait);
+	say(back ? 'Welcome back! Getting your world' : 'Type a word while it loads. Your world grows from it!');
 	const files = threads ? 'index' : 'one/index';       // the second one is slower, but it runs everywhere
-	await script(`${files}.js`);
+	await script(`${files}.js`).catch(newer);
 	const missing = Engine.getMissingFeatures({ threads });
 	if (missing.length) {
 		console.warn(missing.join(' '));
 		stop(missing.some((m) => /WebGL/i.test(m)) ? "This browser can't draw 3D pictures right now. Try another one, or turn on graphics acceleration in its settings." : 'This browser is too old for the game. Try a new Chrome, Edge or Firefox.');
 		return;
 	}
+	remembers();
 	const engine = new Engine({ ...CONFIG, args: ['--main-pack', 'index.pck', ...CONFIG.args], executable: files, mainPack: 'index.pck',
+		fileSizes: { ...CONFIG.fileSizes, 'one/index.wasm': CONFIG.fileSizes['index.wasm'] },      // they're about the same, and without it there's no bar
 		persistentPaths: [HOME],
 		onProgress: (now, all) => {
-			if (!all || typing.done) return;
-			$('bar').style.visibility = 'visible';
-			$('bar').firstChild.style.width = `${100 * now / all}%`;
+			if (all && !since) fill(0.6 * now / all, .3);
 		},
 		onExit: () => { window.cover(true); stop('The game stopped. Your world is saved.'); } });
 	await Promise.all([engine.init(files), engine.preloadFile('index.pck', 'index.pck')]);
+	if (!(await fits)) await newer();
+	tab('newer', '');
 	if (!back) await finishedTyping();
 	typing.open = false;
 	window.graphicsCard();
-	$('bar').style.visibility = 'hidden';
-	say('Growing your world');
+	say(isNew && back ? 'A new version! This one time it takes longer' : 'Growing your world');
+	since = Date.now(); grow(grows());
+	if (isNew && !back) $('cover').classList.add('new');
+	await new Promise((go) => setTimeout(go, 60));      // from here on the page stands still, so the bar has to be on its way
 	running = true;
 	await engine.start();
 	openBase();
 	if (!/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.();      // Firefox would ask, the others decide by themselves
 }
-start().catch((e) => { console.error(e); stop(`It couldn't start: ${e?.message ?? e}`); });
+start().catch((e) => { console.error(e); stop(because(e)); });
 </script>
 </body>
 </html>

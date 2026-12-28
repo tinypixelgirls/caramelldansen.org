@@ -73,12 +73,12 @@ canvas { display: block; outline: none; }
 <noscript>The game needs JavaScript.</noscript>
 <script src="programs.js"></script>
 <script>
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":9376604,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":9376876,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const NAME = 'voxels letters game';
 // This page only plays with the files it was made with, tools/web.ps1 writes them here: what the two engines really are called, and what the
 // others add up to. So nobody ever gets a mix of an old version and a new one, whatever a browser or a server still remembers.
 const ENGINES = { 'index.wasm': 'engine-53cc6f96bfb2.wasm', 'one/index.wasm': 'one/engine-17925d15afc8.wasm' };
-const SUMS = { 'index.pck': 'sha256-MHRw69PoZABP10H/ekYw41vcL+AVu5kndP2TwP1/KX8=', 'index.js': 'sha256-fQBB0H3ZfaCpFNz+WIkXe773YMekJPFy8H2O9zyt9U4=', 'one/index.js': 'sha256-GnnOGTZVKFHA0dNWrmyowiGWsPEh07+g0jlGKW5H1Mk=' };
+const SUMS = { 'index.pck': 'sha256-TKT2T6ihigOZYR6YLgtKom/4HgP4R8nCBldeb7Nou5c=', 'index.js': 'sha256-fQBB0H3ZfaCpFNz+WIkXe773YMekJPFy8H2O9zyt9U4=', 'one/index.js': 'sha256-GnnOGTZVKFHA0dNWrmyowiGWsPEh07+g0jlGKW5H1Mk=' };
 const HOME = `/userfs/godot/app_userdata/${NAME}`;      // the game's folder. Its own database too, so other games on this site can't touch it
 const $ = (id) => document.getElementById(id);
 // What everybody sees first is the name of the game. That it's loading is what the bar says.
@@ -228,7 +228,7 @@ let card;
 window.graphicsCard = () => {
 	if (card !== undefined) return card;
 	try {
-		const g = document.createElement('canvas').getContext('webgl2'), real = g.getExtension('WEBGL_debug_renderer_info');
+		const g = document.createElement('canvas').getContext('webgl2', {}), real = g.getExtension('WEBGL_debug_renderer_info');
 		card = String(g.getParameter(real ? real.UNMASKED_RENDERER_WEBGL : g.RENDERER) ?? '');
 		g.getExtension('WEBGL_lose_context')?.loseContext();
 	} catch { card = ''; }

@@ -5,11 +5,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Letterworld</title>
+<title>lettersgame</title>
 <meta name="description" content="Dig, chop and fish for letters in a world of blocks, then type a word to make it.">
 <!-- What the link looks like when somebody sends it to a friend. -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="Letterworld">
+<meta property="og:title" content="lettersgame">
 <meta property="og:description" content="Dig up letters, type a word, and there it is. Every word is a world.">
 <meta property="og:image" content="https://caramelldansen.org/lettersgame/card.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -73,12 +73,12 @@ canvas { display: block; outline: none; }
 <noscript>The game needs JavaScript.</noscript>
 <script src="programs.js"></script>
 <script>
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":9434024,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":9470312,"index.wasm":31627414},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const NAME = 'voxels letters game';
 // This page only plays with the files it was made with, tools/web.ps1 writes them here: what the two engines really are called, and what the
 // others add up to. So nobody ever gets a mix of an old version and a new one, whatever a browser or a server still remembers.
 const ENGINES = { 'index.wasm': 'engine-53cc6f96bfb2.wasm', 'one/index.wasm': 'one/engine-17925d15afc8.wasm' };
-const SUMS = { 'index.pck': 'sha256-nQNfwgTH6UblejlQ/chUHP8+WBUdo1qeD4evCrcuFzo=', 'index.js': 'sha256-fQBB0H3ZfaCpFNz+WIkXe773YMekJPFy8H2O9zyt9U4=', 'one/index.js': 'sha256-GnnOGTZVKFHA0dNWrmyowiGWsPEh07+g0jlGKW5H1Mk=' };
+const SUMS = { 'index.pck': 'sha256-4Ps3iFPc8c7X9mwvcQRi8WHEkfQot3F2e7I5SfebOds=', 'index.js': 'sha256-fQBB0H3ZfaCpFNz+WIkXe773YMekJPFy8H2O9zyt9U4=', 'one/index.js': 'sha256-GnnOGTZVKFHA0dNWrmyowiGWsPEh07+g0jlGKW5H1Mk=' };
 const HOME = `/userfs/godot/app_userdata/${NAME}`;      // the game's folder. Its own database too, so other games on this site can't touch it
 const $ = (id) => document.getElementById(id);
 // What everybody sees first is the name of the game. That it's loading is what the bar says.
